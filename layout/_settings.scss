@@ -208,6 +208,52 @@ body {
 
 
   // FIN -------------BANDEROLE DEROULANTE --------------------
+  .saucisson-champion {
+    display: grid;
+    grid-template-columns: 22.5% minmax(0, 1fr);
+    align-items: center;
+    gap: 30px;
+    width: 90%;
+    margin: 30px auto 0;
+    padding: 20px;
+    background: rgb(240, 240, 240);
+    border-bottom: solid 3px $color3;
+    border-radius: 15px 15px 15px 0;
+    box-shadow: $shadow2;
+
+    img {
+      width: 100%;
+      height: auto;
+      margin: 0;
+      border-radius: 10px;
+    }
+
+    p {
+      margin: 0;
+      color: $color2;
+      font-family: "PermanentMarker", serif;
+      font-size: 1.5rem;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    @media screen and (max-width: 600px) {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      padding: 10px;
+
+      img {
+        width: 50%;
+      }
+
+      p {
+        padding: 5px;
+        font-size: 1rem;
+      }
+    }
+  }
+
   #presentationIndex,
   .textContainer {
     max-width: 90%;

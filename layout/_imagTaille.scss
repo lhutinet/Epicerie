@@ -87,9 +87,8 @@
 }
 
 #biere01 {
-    // taille photo:1600 x810   => /3
     width: 400px;
-    height: 202px;
+    height: auto;
     @include formatTel()
 }
 

@@ -103,3 +103,19 @@ Vérification manuelle minimale dans un navigateur :
 - Ne créer ni commit, ni tag, ni branche sans demande explicite de l'utilisateur.
 - **Le push automatique est interdit.** Un commit demandé ne vaut jamais autorisation de pousser. Un `git push` exige une demande explicite et distincte de l'utilisateur dans la conversation en cours.
 - Ne pas supposer qu'un push déclenche un déploiement : aucun pipeline de déploiement n'est documenté dans ce dépôt.
+
+## Publication du site sur Hostinger
+
+- Dans ce dépôt, une demande « git » autorise le commit des changements validés et la publication des fichiers publics concernés sur Hostinger par FTP. Le push GitHub reste soumis à la demande explicite et distincte prévue ci-dessus.
+- Le tableau Hostinger indique le port `21` et le dossier distant `public_html`. Utiliser un profil de transfert Hostinger validé pour ce site ou tester le FTPS explicite avec `curl.exe`. Renseigner `$ftpServeur` et `$ftpUtilisateur` depuis le tableau Hostinger, ou utiliser le nom de serveur fourni par Hostinger si le certificat ne correspond pas à l'adresse IP. Saisir le mot de passe à l'invite locale.
+- Avant le premier envoi, vérifier que le dossier distant contient l'`index.html` du site. Si l'accès est bloqué, indiquer ce qui manque séparément du résultat du commit.
+- Transférer uniquement les fichiers publics concernés, avec leurs chemins relatifs et leurs nouvelles ressources. Exclure `.git/`, `TRANSFERT/`, les fichiers locaux ou secrets, les outils de diagnostic et le service OVH. Ne pas lancer de synchronisation avec suppression de fichiers distants.
+- Après le transfert, ouvrir les pages modifiées sur `https://epicerie.roussillon38.fr/` et vérifier le chargement du CSS et des images concernés.
+
+```powershell
+# Vérifier la connexion et lister le dossier public avant tout transfert.
+& curl.exe --ssl-reqd --user "$ftpUtilisateur" --list-only "ftp://${ftpServeur}:21/public_html/"
+
+# Envoyer un fichier public validé vers le même chemin sur le serveur.
+& curl.exe --ssl-reqd --user "$ftpUtilisateur" --upload-file "$fichierRelatif" "ftp://${ftpServeur}:21/public_html/$fichierRelatif"
+```
