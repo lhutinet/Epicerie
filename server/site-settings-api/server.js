@@ -6,7 +6,7 @@ const path = require('node:path');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
 const {
-  activeAnnouncement,
+  selectActiveAnnouncement,
   generateRecoveryCode,
   hashOpaque,
   hashPassword,
@@ -239,12 +239,14 @@ async function requireAdministrator(request, response, requireCsrf = false) {
   return session;
 }
 
-async function currentAnnouncement() {
+async function listAnnouncements() {
   const result = await pool.query(
-    'SELECT payload, updated_at AS "updatedAt" FROM site_announcement WHERE id = 1',
+    `SELECT 'legacy' AS id, payload, updated_at AS "updatedAt" FROM site_announcement WHERE id = 1
+     UNION ALL
+     SELECT id::text, payload, updated_at AS "updatedAt" FROM scheduled_announcements
+     ORDER BY "updatedAt" DESC, id`,
   );
-  if (!result.rows[0]) return null;
-  return { ...result.rows[0].payload, updatedAt: result.rows[0].updatedAt };
+  return result.rows.map(({ id, payload, updatedAt }) => ({ ...payload, id, updatedAt }));
 }
 
 async function route(request, response) {
@@ -257,8 +259,9 @@ async function route(request, response) {
     return;
   }
   if (request.method === 'GET' && url.pathname === '/announcement') {
-    const announcement = activeAnnouncement(await currentAnnouncement());
-    sendJson(response, 200, { announcement }, origin, true);
+    const active = selectActiveAnnouncement(await listAnnouncements());
+    const { id, ...announcement } = active || {};
+    sendJson(response, 200, { announcement: active ? announcement : null }, origin, true);
     return;
   }
   if (request.method === 'GET' && url.pathname === '/admin') {
@@ -375,7 +378,9 @@ async function route(request, response) {
   if (request.method === 'GET' && url.pathname === '/admin/state') {
     const session = await requireAdministrator(request, response);
     if (!session) return;
-    sendJson(response, 200, { authenticated: true, announcement: await currentAnnouncement() });
+    const announcements = await listAnnouncements();
+    const announcement = announcements.find((item) => item.id === 'legacy') || null;
+    sendJson(response, 200, { authenticated: true, announcement, announcements });
     return;
   }
   if (request.method === 'GET' && url.pathname === '/admin/sessions') {
@@ -423,6 +428,38 @@ async function route(request, response) {
     if (!session) return;
     await pool.query('DELETE FROM announcement_presets WHERE id = $1', [presetMatch[1]]);
     sendJson(response, 200, { deleted: true });
+    return;
+  }
+  const announcementMatch = url.pathname.match(/^\/admin\/announcements\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i);
+  if (request.method === 'POST' && url.pathname === '/admin/announcements') {
+    const session = await requireAdministrator(request, response, true);
+    if (!session) return;
+    const announcement = validateAnnouncement(await jsonBody(request));
+    const id = randomUUID();
+    await pool.query('INSERT INTO scheduled_announcements (id, payload) VALUES ($1, $2::jsonb)',
+      [id, JSON.stringify(announcement)]);
+    sendJson(response, 201, { announcement: { ...announcement, id } });
+    return;
+  }
+  if (announcementMatch && ['PUT', 'DELETE'].includes(request.method)) {
+    const session = await requireAdministrator(request, response, true);
+    if (!session) return;
+    const id = announcementMatch[1];
+    if (request.method === 'DELETE') {
+      await pool.query('DELETE FROM scheduled_announcements WHERE id = $1', [id]);
+      sendJson(response, 200, { deleted: true });
+      return;
+    }
+    const announcement = validateAnnouncement(await jsonBody(request));
+    const result = await pool.query(
+      'UPDATE scheduled_announcements SET payload = $2::jsonb, updated_at = now() WHERE id = $1',
+      [id, JSON.stringify(announcement)],
+    );
+    if (!result.rowCount) {
+      sendJson(response, 404, { error: 'Cette annonce n’existe plus.' });
+      return;
+    }
+    sendJson(response, 200, { announcement: { ...announcement, id } });
     return;
   }
   if (request.method === 'PUT' && url.pathname === '/admin/announcement') {

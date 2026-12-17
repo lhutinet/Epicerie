@@ -7,6 +7,7 @@ const {
   generateRecoveryCode,
   hashPassword,
   recoveryCodeHash,
+  selectActiveAnnouncement,
   validateAnnouncement,
   verifyPassword,
 } = require('../core');
@@ -54,4 +55,28 @@ test('les dates sans fuseau et les créneaux inversés sont refusés', () => {
     () => validateAnnouncement({ enabled: true, title: 'Test', slots: [{ from: '18:00', to: '08:00' }] }),
     /créneau horaire/,
   );
+});
+
+test('deux fermetures programmées s’affichent uniquement pendant leurs périodes', () => {
+  const noel = {
+    enabled: true, closed: true, title: 'Noël',
+    startAt: '2026-12-25T00:00:00+01:00', endAt: '2026-12-25T23:59:00+01:00',
+  };
+  const nouvelAn = {
+    enabled: true, closed: true, title: 'Jour de l’an',
+    startAt: '2027-01-01T00:00:00+01:00', endAt: '2027-01-01T23:59:00+01:00',
+  };
+  const brouillon = { ...nouvelAn, enabled: false, startAt: null, endAt: null };
+  const agenda = [nouvelAn, brouillon, noel];
+  assert.equal(selectActiveAnnouncement(agenda, new Date('2026-12-24T23:59:59+01:00')), null);
+  assert.equal(selectActiveAnnouncement(agenda, new Date(noel.startAt)), noel);
+  assert.equal(selectActiveAnnouncement(agenda, new Date('2026-12-30T12:00:00+01:00')), null);
+  assert.equal(selectActiveAnnouncement(agenda, new Date(nouvelAn.endAt)), nouvelAn);
+  assert.equal(selectActiveAnnouncement(agenda, new Date('2027-01-02T00:00:00+01:00')), null);
+});
+
+test('une fermeture prime sur une information quand les périodes se chevauchent', () => {
+  const informations = { enabled: true, closed: false, title: 'Information' };
+  const fermeture = { enabled: true, closed: true, title: 'Fermeture' };
+  assert.equal(selectActiveAnnouncement([informations, fermeture]), fermeture);
 });

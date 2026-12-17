@@ -6,12 +6,17 @@ Ce service fournit une annonce publique au site de l'Épicerie et une interface 
 
 - `GET /announcement` : annonce publique active, sans donnée d'administration ;
 - `/admin/` : interface mobile de gestion ;
+- agenda de plusieurs annonces indépendantes, avec dates de début et de fin facultatives ;
 - mot de passe stocké avec `scrypt` et sel aléatoire ;
 - sessions persistantes de 60 jours, révocables appareil par appareil ;
 - récupération par code unique de 128 bits ;
 - limitation des tentatives de connexion et de récupération ;
 - protection CSRF, cookie `Secure`, `HttpOnly` pour la session et `SameSite=Strict` ;
 - disparition automatique de l'annonce en dehors de sa période.
+
+Si plusieurs annonces sont actives, le site affiche en priorité une fermeture, puis choisit celle dont le début est le plus récent.
+
+Pour mettre à jour un service déjà installé, appliquer le nouveau `schema.sql` avant de redémarrer l'API. Le script `deploy-ovh.sh` le fait dans cet ordre. L'annonce déjà enregistrée apparaît dans l'agenda. Les modèles restent distincts et ne sont pas publiés automatiquement.
 
 ## Vérifications locales
 

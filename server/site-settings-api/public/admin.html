@@ -74,11 +74,20 @@
       </section>
 
       <div id="adminPanel" hidden>
+        <section class="card" aria-labelledby="agendaTitle">
+          <div class="section-heading">
+            <h2 id="agendaTitle">Agenda des annonces</h2>
+            <button id="newAnnouncementButton" type="button">Nouvelle annonce</button>
+          </div>
+          <p class="compact-help">Chaque fiche peut être publiée à ses propres dates. En cas de chevauchement, une fermeture est prioritaire.</p>
+          <div id="announcementList" class="presets-list"></div>
+        </section>
+
         <section class="card">
           <div class="section-heading">
             <div>
               <p class="eyebrow">Affichage public</p>
-              <h2>Annonce et horaires exceptionnels</h2>
+              <h2 id="announcementEditorTitle">Nouvelle annonce</h2>
             </div>
             <label class="switch-label">
               <input id="announcementEnabled" type="checkbox" />
@@ -151,7 +160,7 @@
 
             <div class="preview" id="announcementPreview" aria-live="polite"></div>
             <div class="actions">
-              <button type="submit">Publier les modifications</button>
+              <button id="saveAnnouncementButton" type="submit">Enregistrer l’annonce</button>
               <button id="removeAnnouncementButton" class="danger" type="button">Retirer l’annonce</button>
             </div>
           </form>

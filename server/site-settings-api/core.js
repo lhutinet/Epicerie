@@ -135,9 +135,21 @@ function activeAnnouncement(announcement, now = new Date()) {
   return announcement;
 }
 
+function selectActiveAnnouncement(announcements, now = new Date()) {
+  const active = announcements.filter((announcement) => activeAnnouncement(announcement, now));
+  // Une fermeture prime sur une information en cas de chevauchement.
+  active.sort((first, second) =>
+    Number(Boolean(second.closed)) - Number(Boolean(first.closed)) ||
+    (Date.parse(second.startAt) || 0) - (Date.parse(first.startAt) || 0) ||
+    (Date.parse(second.updatedAt) || 0) - (Date.parse(first.updatedAt) || 0)
+  );
+  return active[0] || null;
+}
+
 module.exports = {
   SCRYPT_OPTIONS,
   activeAnnouncement,
+  selectActiveAnnouncement,
   generateRecoveryCode,
   hashOpaque,
   hashPassword,

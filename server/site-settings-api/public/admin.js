@@ -11,11 +11,14 @@ const elements = Object.fromEntries(
     'announcementEndEnabled', 'announcementEnd', 'slotsFieldset',
     'morningFrom', 'morningTo', 'morningEnabled', 'afternoonFrom', 'afternoonTo',
     'afternoonEnabled', 'announcementPreview',
+    'announcementList', 'newAnnouncementButton', 'announcementEditorTitle', 'saveAnnouncementButton',
     'removeAnnouncementButton', 'presetForm', 'presetName', 'presetsList',
     'passwordForm', 'currentPassword', 'newPassword',
     'newPasswordConfirm', 'sessionsList', 'recoveryCodeDialog', 'newRecoveryCode',
   ].map((id) => [id, document.getElementById(id)]),
 );
+
+let editingAnnouncementId = null;
 
 function cookie(name) {
   const prefix = `${name}=`;
@@ -136,6 +139,8 @@ function fillAnnouncement(announcement) {
 function updatePreview() {
   elements.announcementStart.disabled = !elements.announcementStartEnabled.checked;
   elements.announcementEnd.disabled = !elements.announcementEndEnabled.checked;
+  elements.announcementStart.required = elements.announcementStartEnabled.checked;
+  elements.announcementEnd.required = elements.announcementEndEnabled.checked;
   const value = formAnnouncement();
   elements.slotsFieldset.hidden = value.type === 'closed';
   const slots = value.type === 'closed'
@@ -160,6 +165,56 @@ function updatePreview() {
 
 function dateLabel(value) {
   return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
+}
+
+function editAnnouncement(announcement, focus = false) {
+  if (focus && elements.saveAnnouncementButton.disabled) return;
+  editingAnnouncementId = announcement?.id || null;
+  elements.announcementEditorTitle.textContent = editingAnnouncementId ? 'Modifier l’annonce' : 'Nouvelle annonce';
+  elements.removeAnnouncementButton.hidden = !editingAnnouncementId;
+  fillAnnouncement(announcement);
+  if (focus) elements.announcementTitle.focus();
+}
+
+function announcementPath(id) {
+  if (id === 'legacy') return '/admin/announcement';
+  return id ? `/admin/announcements/${encodeURIComponent(id)}` : '/admin/announcements';
+}
+
+function announcementStatus(announcement, now = Date.now()) {
+  if (!announcement.enabled) return 'Brouillon';
+  if (announcement.startAt && Date.parse(announcement.startAt) > now) return 'Programmée';
+  if (announcement.endAt && Date.parse(announcement.endAt) < now) return 'Terminée';
+  return 'En cours';
+}
+
+function renderAnnouncementList(announcements) {
+  elements.announcementList.replaceChildren();
+  const sorted = [...announcements].sort((a, b) => (Date.parse(a.startAt) || 0) - (Date.parse(b.startAt) || 0));
+  for (const announcement of sorted) {
+    const row = document.createElement('div');
+    row.className = 'preset';
+    const description = document.createElement('p');
+    const title = document.createElement('strong');
+    title.textContent = announcement.title;
+    const details = document.createElement('small');
+    const start = announcement.startAt ? dateLabel(announcement.startAt) : 'Début immédiat';
+    const end = announcement.endAt ? dateLabel(announcement.endAt) : 'Sans date de fin';
+    details.textContent = `${announcementStatus(announcement)} · ${start} → ${end}`;
+    description.append(title, details);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Modifier';
+    button.addEventListener('click', () => editAnnouncement(announcement, true));
+    row.append(description, button);
+    elements.announcementList.append(row);
+  }
+  if (sorted.length === 0) elements.announcementList.textContent = 'Aucune annonce enregistrée.';
+}
+
+async function refreshAnnouncementList() {
+  const state = await request('/admin/state');
+  renderAnnouncementList(state.announcements);
 }
 
 async function loadSessions() {
@@ -210,8 +265,7 @@ async function loadPresets() {
     loadButton.type = 'button';
     loadButton.textContent = 'Reprendre';
     loadButton.addEventListener('click', () => {
-      fillAnnouncement({ ...preset.payload, enabled: false });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      editAnnouncement({ ...preset.payload, enabled: false }, true);
       setStatus(`Le modèle « ${preset.name} » est chargé. Vérifiez les dates puis publiez.`, 'success');
     });
     const deleteButton = document.createElement('button');
@@ -233,7 +287,8 @@ async function loadAdmin() {
   try {
     const state = await request('/admin/state');
     showAdmin();
-    fillAnnouncement(state.announcement);
+    renderAnnouncementList(state.announcements);
+    editAnnouncement(state.announcement);
     await Promise.all([loadSessions(), loadPresets()]);
   } catch (error) {
     if (error.status === 401) showLogin();
@@ -314,31 +369,38 @@ elements.recoveryForm.addEventListener('submit', async (event) => {
 });
 
 elements.announcementForm.addEventListener('input', updatePreview);
+elements.newAnnouncementButton.addEventListener('click', () => {
+  editAnnouncement(null, true);
+  setStatus();
+});
 elements.announcementForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  setStatus('Publication…');
+  if (elements.saveAnnouncementButton.disabled) return;
+  elements.saveAnnouncementButton.disabled = true;
+  setStatus('Enregistrement…');
+  const id = editingAnnouncementId;
   try {
-    const data = await request('/admin/announcement', {
-      method: 'PUT',
+    const data = await request(announcementPath(id), {
+      method: id ? 'PUT' : 'POST',
       body: JSON.stringify(formAnnouncement()),
     });
-    fillAnnouncement(data.announcement);
-    setStatus(
-      data.announcement.enabled
-        ? 'L’annonce est enregistrée et publiée sur le site.'
-        : 'L’annonce est enregistrée mais non publiée. Activez la case « Publier » pour l’afficher.',
-      data.announcement.enabled ? 'success' : 'error',
-    );
+    editAnnouncement({ ...data.announcement, id: data.announcement.id || id });
+    await refreshAnnouncementList();
+    setStatus(`Annonce enregistrée · ${announcementStatus(data.announcement)}.`, 'success');
   } catch (error) {
     setStatus(error.message, 'error');
+  } finally {
+    elements.saveAnnouncementButton.disabled = false;
   }
 });
 
 elements.removeAnnouncementButton.addEventListener('click', async () => {
+  if (!editingAnnouncementId || elements.saveAnnouncementButton.disabled) return;
   if (!confirm('Retirer complètement l’annonce du site ?')) return;
   try {
-    await request('/admin/announcement', { method: 'DELETE' });
-    fillAnnouncement(null);
+    await request(announcementPath(editingAnnouncementId), { method: 'DELETE' });
+    editAnnouncement(null);
+    await refreshAnnouncementList();
     setStatus('L’annonce a été retirée.', 'success');
   } catch (error) {
     setStatus(error.message, 'error');
